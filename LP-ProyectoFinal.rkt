@@ -464,7 +464,7 @@
       ((eqv? t 'any) #t)
       (else
        (cases tipo t
-         (tipo-int () (integer? val))
+         (tipo-int () (and (integer? val) (exact? val)))
          (tipo-float () (number? val))
          (tipo-string () (string? val))
          (tipo-bool () (boolean? val))
@@ -580,11 +580,14 @@
             (map cdr (vector-ref datos 0)))))))
 
 ;; preparar-valor-declaracion : valor x tipo -> valor
-;; Valida y enlaza los tipos declarados al momento de crear una variable o constante:
+;; Valida y enlaza los tipos declarados al momento de crear una variable o constante
+;; (también al asignar y al pasar parámetros):
 ;; - Para dict<T,U>: verifica que sea un diccionario, enlaza los tipos T y U al TAD
 ;;   y comprueba que no haya claves duplicadas ni elementos incompatibles.
 ;; - Para sat: verifica que el valor asignado corresponda a una instancia SAT válida.
-;; - Para los demás tipos: retorna el valor evaluado sin modificaciones.
+;; - Para vector<T>: verifica el valor con cumple-tipo? y, si el vector aún no tiene
+;;   tipo ('any), le liga el tipo T de sus elementos.
+;; - Para los demás tipos: verifica con cumple-tipo? y lanza error si no coincide.
 (define preparar-valor-declaracion
   (lambda (val t)
     (cases tipo t
@@ -612,9 +615,19 @@
         (if (instancia-sat? val)
             val
             (eopl:error 'declaracion "Se esperaba una instancia SAT para el tipo sat")))
-                
-      (else val))))
-
+      (tipo-vector (t-elem)
+        (if (cumple-tipo? val t)
+            (begin
+              (if (eqv? (vec-tipo val) 'any)
+                  (vec-fijar-tipo! val t-elem)
+                  'ok)
+              val)
+            (eopl:error 'declaracion "El valor ~s no coincide con el tipo ~s"
+                        val (aplicar-tipo t))))
+      (else
+       (if (cumple-tipo? val t)
+           val
+           (eopl:error 'declaracion "El valor ~s no coincide con el tipo ~s" val (aplicar-tipo t)))))))
 
 ;; ============================================================
 ;; Primitivas de SAT 
@@ -725,16 +738,34 @@
 ;; ============================================================
 ;; Primitivas de vectores
 ;; ============================================================
-;; Un vector de LogicFusion es un envoltorio: un vector de Racket de UNA
-;; posición que guarda el vector real. Así append/insert/delete pueden
+;; Un vector de LogicFusion es un envoltorio: un vector de Racket de dos
+;; posiciones que guarda el vector real. Así append/insert/delete pueden
 ;; cambiar el tamaño: se arma un vector nuevo y se guarda en esa posición,
 ;; y todos los que tengan el envoltorio ven el cambio.
 
 ;; vec-nuevo : Racket-vector -> vector de LogicFusion (envoltorio)
-(define vec-nuevo (lambda (datos) (vector datos)))
+;; Posición 0: el vector real. Posición 1: el tipo de los elementos
+;; ('any mientras el vector no se haya ligado a una declaración).
+(define vec-nuevo (lambda (datos) (vector datos 'any)))
 
 ;; vec-datos : vector de LogicFusion -> Racket-vector con los elementos
 (define vec-datos (lambda (v) (vector-ref v 0)))
+
+;; vec-tipo : vector de LogicFusion -> tipo de sus elementos, o 'any
+(define vec-tipo (lambda (v) (vector-ref v 1)))
+
+;; vec-fijar-tipo! : vector x tipo -> (efecto) liga el tipo de los elementos
+(define vec-fijar-tipo! (lambda (v t) (vector-set! v 1 t)))
+
+;; vec-validar-valor : vector x valor x symbol -> 'ok
+;; Error si el valor no coincide con el tipo de los elementos del vector.
+;; Con tipo 'any, cumple-tipo? acepta cualquier valor.
+(define vec-validar-valor
+  (lambda (v valor nombre)
+    (if (cumple-tipo? valor (vec-tipo v))
+        'ok
+        (eopl:error nombre "El valor ~s no coincide con el tipo del vector ~s"
+                    valor (aplicar-tipo (vec-tipo v))))))
 
 ;; vec-es? : valor -> boolean
 ;; Dice si un valor es un vector de LogicFusion.
@@ -760,9 +791,10 @@
     (let ((datos (vec-datos v)))
       (cond
         ((or (< pos 0) (>= pos (vector-length datos)))
-             (eopl:error 'set-vector "Indice fuera de rango"))
-         (else (vector-set! datos pos valor)
-               v)))))
+         (eopl:error 'set-vector "Indice fuera de rango"))
+        (else (vec-validar-valor v valor 'set-vector)
+              (vector-set! datos pos valor)
+              v)))))
 
 ;; vec-make : entero -> vector
 ;; Crea un vector de tamaño n con todas las posiciones en 0.
@@ -777,9 +809,9 @@
 ;; vec-append : vector x valor -> vector
 ;; Agrega valor al final del vector, modificando el vector original.
 ;; Retorna el mismo vector.
-;; TODO: validar que valor coincida con el tipo del vector.
 (define vec-append
   (lambda (v valor)
+    (vec-validar-valor v valor 'append-vector)
     (let ((nueva-lista (append (vector->list (vec-datos v)) (list valor))))
       (vector-set! v 0 (list->vector nueva-lista))
       v)))
@@ -799,13 +831,13 @@
 ;; vec-insert : vector x entero x valor -> vector
 ;; Inserta valor en la posición pos, desplazando a la derecha los siguientes
 ;; (error si pos está fuera de rango). Retorna el mismo vector.
-;; TODO: validar que valor coincida con el tipo del vector.
 (define vec-insert
   (lambda (v pos valor)
     (let ((datos (vec-datos v)))
       (if (or (< pos 0) (> pos (vector-length datos)))
           (eopl:error 'insert-val-vector "Indice fuera de rango")
           (begin
+            (vec-validar-valor v valor 'insert-val-vector)
             (vector-set! v 0 (list->vector (lista-insertar (vector->list datos) pos valor)))
             v)))))
 
@@ -931,7 +963,9 @@
     )
   )
 
-;; Modifica el valor de la referencia si no es constante
+;; Modifica el valor de la referencia si no es constante.
+;; Valida que el valor nuevo cumpla el tipo declarado de la variable
+;; (preparar-valor-declaracion lo valida y, para dict, enlaza sus tipos).
 (define cambiar-ref!
   (lambda (ref nuevo-val)
     (cases referencia ref
@@ -939,12 +973,16 @@
         (let ((celda (vector-ref vec pos)))
           (if (celda-constante? celda)
               (eopl:error 'cambiar-ref! "No se puede modificar una constante")
-              (begin (vector-set! vec pos (crear-celda nuevo-val #f (celda-tipo celda))) nuevo-val))
+              (let ((valor-validado (preparar-valor-declaracion nuevo-val (celda-tipo celda))))
+                (begin
+                  (vector-set! vec pos (crear-celda valor-validado #f (celda-tipo celda)))
+                  valor-validado)))
           )
         )
       )
     )
   )
+
 
 ;; Datatype del ambiente
 (define-datatype ambiente ambiente?
@@ -1190,7 +1228,7 @@
 ;; Paso de parámetros por valor: cada argumento ya llega evaluado y se copia
 ;; en una celda nueva (asignar al parámetro no cambia la variable del llamador).
 ;; El cuerpo se evalúa en la extensión del ambiente de la clausura.
-;; TODO: validar aquí el tipo de cada parámetro (la clausura guarda los tipos).
+;; Valida el tipo de cada argumento contra el tipo declarado del parámetro.
 (define aplicar-procedimiento
   (lambda (proc args nombre)
     (if (not (procVal? proc))
@@ -1204,7 +1242,7 @@
                 (evaluar-expresion
                   cuerpo-proc
                   (extender-ambiente params
-                                     (map (lambda (arg t) (crear-celda arg #f t)) args tipos)
+                                     (map (lambda (arg t) (crear-celda (preparar-valor-declaracion arg t) #f t)) args tipos)
                                      env-clausura))
                 )
             )
@@ -1291,6 +1329,17 @@
     )
   )
 
+;; imprimir-elementos : (listof valor) x string -> (efecto)
+;; Imprime cada elemento con imprimir-valor, separados por el texto dado.
+(define imprimir-elementos
+  (lambda (lst separador)
+    (cond
+      ((null? lst) 'ok)
+      (else
+       (imprimir-valor (car lst))
+       (if (not (null? (cdr lst))) (display separador) 'ok)
+       (imprimir-elementos (cdr lst) separador)))))
+
 ;; print: muestra los argumentos separados por espacio y un salto de línea.
 ;; Los booleanos se muestran como True / False, los diccionarios como {k: v, ...},
 ;; los procedimientos como <procedimiento> y las instancias SAT como FNC n (...).
@@ -1322,6 +1371,14 @@
        (cases instancia-sat v
          (una-instancia-sat (n cls)
            (display "FNC ") (display n) (display " ") (display cls))))
+      ((vec-es? v)
+       (display "[")
+       (imprimir-elementos (vector->list (vec-datos v)) ", ")
+       (display "]"))
+      ((list? v)
+       (display "(")
+       (imprimir-elementos v " ")
+       (display ")"))
       (else (display v)))))
 
 (define evaluar-print
