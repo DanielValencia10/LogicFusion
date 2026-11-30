@@ -616,14 +616,18 @@
             val
             (eopl:error 'declaracion "Se esperaba una instancia SAT para el tipo sat")))
       (tipo-vector (t-elem)
-        (if (cumple-tipo? val t)
-            (begin
-              (if (eqv? (vec-tipo val) 'any)
-                  (vec-fijar-tipo! val t-elem)
-                  'ok)
-              val)
-            (eopl:error 'declaracion "El valor ~s no coincide con el tipo ~s"
-                        val (aplicar-tipo t))))
+                   (begin
+                     (if (and (vec-es? val) (vec-por-defecto? val))
+                         (vec-llenar-por-defecto! val t-elem)
+                         'ok)
+                     (if (cumple-tipo? val t)
+                         (begin
+                           (if (eqv? (vec-tipo val) 'any)
+                               (vec-fijar-tipo! val t-elem)
+                               'ok)
+                           val)
+                         (eopl:error 'declaracion "El valor ~s no coincide con el tipo ~s"
+                          val (aplicar-tipo t)))))
       (else
        (if (cumple-tipo? val t)
            val
@@ -744,9 +748,9 @@
 ;; y todos los que tengan el envoltorio ven el cambio.
 
 ;; vec-nuevo : Racket-vector -> vector de LogicFusion (envoltorio)
-;; Posición 0: el vector real. Posición 1: el tipo de los elementos
-;; ('any mientras el vector no se haya ligado a una declaración).
-(define vec-nuevo (lambda (datos) (vector datos 'any)))
+;; Posición 0: el vector real. Posición 1: el tipo de los elementos ('any si aún
+;; no está ligado). Posición 2: #t si el relleno es provisional (make-vector).
+(define vec-nuevo (lambda (datos) (vector datos 'any #f)))
 
 ;; vec-datos : vector de LogicFusion -> Racket-vector con los elementos
 (define vec-datos (lambda (v) (vector-ref v 0)))
@@ -756,6 +760,40 @@
 
 ;; vec-fijar-tipo! : vector x tipo -> (efecto) liga el tipo de los elementos
 (define vec-fijar-tipo! (lambda (v t) (vector-set! v 1 t)))
+
+;; vec-por-defecto? : vector -> boolean
+(define vec-por-defecto? (lambda (v) (vector-ref v 2)))
+
+;; valor-por-defecto : tipo -> valor
+;; El valor con que se inicializa una posición de make-vector según el tipo declarado.
+(define valor-por-defecto
+  (lambda (t)
+    (cases tipo t
+      (tipo-int () 0)
+      (tipo-float () 0.0)
+      (tipo-string () "")
+      (tipo-bool () #f)
+      (tipo-void () 0)
+      (tipo-list (t-elem) '())
+      (tipo-vector (t-elem)
+        (let ((nuevo (vec-nuevo (vector))))
+          (vec-fijar-tipo! nuevo t-elem)
+          nuevo))
+      (tipo-dict (tk tv) (un-dict tk tv (vector '())))
+      (tipo-sat () (eopl:error 'make-vector "No hay valor por defecto para el tipo sat")))))
+
+;; vec-llenar-por-defecto! : vector x tipo -> (efecto)
+;; Reemplaza el relleno provisional por el valor por defecto del tipo de elemento
+;; y quita la marca de provisional.
+(define vec-llenar-por-defecto!
+  (lambda (v t)
+    (let ((datos (vec-datos v)))
+      (let llenar ((i 0))
+        (if (< i (vector-length datos))
+            (begin
+              (vector-set! datos i (valor-por-defecto t))
+              (llenar (+ i 1)))
+            (vector-set! v 2 #f))))))
 
 ;; vec-validar-valor : vector x valor x symbol -> 'ok
 ;; Error si el valor no coincide con el tipo de los elementos del vector.
@@ -797,14 +835,13 @@
               v)))))
 
 ;; vec-make : entero -> vector
-;; Crea un vector de tamaño n con todas las posiciones en 0.
-;; TODO: llenar según el tipo declarado cuando esté el sistema de tipos.
-
+;; Crea un vector de tamaño n. El relleno (0) es provisional: queda marcado con #t
+;; en la posición 2 y se cambia por el valor por defecto del tipo al declararlo.
 (define vec-make
   (lambda (n)
     (if (< n 0)
         (eopl:error 'make-vector "El tamano no puede ser negativo")
-        (vec-nuevo (make-vector n 0)))))
+        (vector (make-vector n 0) 'any #t))))
 
 ;; vec-append : vector x valor -> vector
 ;; Agrega valor al final del vector, modificando el vector original.
@@ -1606,7 +1643,7 @@
       #f)
     (probar-ejemplo "make-vector"
       (armar-programa-ejemplo "" "make-vector(3)")
-      (vec-nuevo (vector 0 0 0)))
+      (vec-make 3))
     (probar-ejemplo "ref-vector"
       (armar-programa-ejemplo "" "ref-vector(#[10, 20, 30], 1)")
       20)
@@ -1785,3 +1822,94 @@
     (display "  (probar (armar-programa-ejemplo \"\" \"FNC 2 ((0 or 1))\"))") (newline)
     (display "  (probar (armar-programa-ejemplo \"\" \"solve(123)\"))") (newline)
     ))
+
+;; ============================================================
+;; Ejemplos de tipos (validacion al declarar, asignar y pasar parametros)
+;; ============================================================
+;; Uso:  (ejemplos-tipos)
+(define ejemplos-tipos
+  (lambda ()
+    (display "--- Ejemplos de tipos ---") (newline)
+
+    ;; declaracion de cada tipo
+    (probar-ejemplo "int"
+      (armar-programa-ejemplo "int a = 5;" "a")
+      5)
+    (probar-ejemplo "float acepta un entero"
+      (armar-programa-ejemplo "float x = 20;" "x")
+      20)
+    (probar-ejemplo "float con decimales"
+      (armar-programa-ejemplo "float pi = 3.1415;" "pi")
+      3.1415)
+    (probar-ejemplo "string"
+      (armar-programa-ejemplo "string s = \"hola\";" "s")
+      "hola")
+    (probar-ejemplo "bool"
+      (armar-programa-ejemplo "bool b = True;" "b")
+      #t)
+    (probar-ejemplo "const"
+      (armar-programa-ejemplo "const int c = 7;" "c")
+      7)
+    (probar-ejemplo "void acepta cualquier valor y puede cambiar de tipo"
+      (armar-programa-ejemplo "void v = 5;" "BLOCK { v -> \"hola\"; v; }")
+      "hola")
+    (probar-ejemplo "list<int>"
+      (armar-programa-ejemplo "list<int> l = [1, 2, 3];" "l")
+      '(1 2 3))
+    (probar-ejemplo "list<float> acepta enteros y decimales"
+      (armar-programa-ejemplo "list<float> l = [1.5, 2, 3.8];" "l")
+      '(1.5 2 3.8))
+    (probar-ejemplo "vector<int>"
+      (armar-programa-ejemplo "vector<int> v = #[1, 2, 3];" "ref-vector(v, 2)")
+      3)
+
+    ;; asignacion con ->
+    (probar-ejemplo "asignar un int a un int"
+      (armar-programa-ejemplo "int a = 1;" "BLOCK { a -> 5; a; }")
+      5)
+    (probar-ejemplo "asignar un entero a un float"
+      (armar-programa-ejemplo "float x = 1.5;" "BLOCK { x -> 2; x; }")
+      2)
+
+    ;; parametros de procedimientos
+    (probar-ejemplo "parametros int"
+      (armar-programa-ejemplo "proc suma = lambda ( int x , int y ) { return x + y; }"
+                         "suma(2, 5)")
+      7)
+    (probar-ejemplo "parametro float recibe un entero"
+      (armar-programa-ejemplo "proc doble = lambda ( float x ) { return x * 2; }"
+                         "doble(3)")
+      6)
+
+    ;; vectores con tipo de elemento
+    (probar-ejemplo "set-vector respeta el tipo"
+      (armar-programa-ejemplo "vector<int> v = #[1, 2];"
+        "BLOCK { set-vector(v, 0, 9); ref-vector(v, 0); }")
+      9)
+    (probar-ejemplo "append-vector en vector<float> acepta un entero"
+      (armar-programa-ejemplo "vector<float> v = #[1.5];"
+        "BLOCK { append-vector(v, 2); ref-vector(v, 1); }")
+      2)
+    (probar-ejemplo "vector<void> acepta valores de cualquier tipo"
+      (armar-programa-ejemplo "vector<void> v = #[1];"
+        "BLOCK { append-vector(v, \"x\"); ref-vector(v, 1); }")
+      "x")
+    (probar-ejemplo "dos variables comparten el vector y su tipo"
+      (armar-programa-ejemplo "vector<int> v = #[10, 20]; vector<int> w = v;"
+        "BLOCK { append-vector(v, 30); ref-vector(w, 2); }")
+      30)
+
+    (newline)
+    (display "Casos que producen ERROR (escribalos dentro de un programa para probarlos):") (newline)
+    (display "  int a = \"hola\";                  -> El valor \"hola\" no coincide con el tipo \"int\"") (newline)
+    (display "  int a = 3.0;                     -> no coincide con el tipo \"int\" (3.0 es decimal)") (newline)
+    (display "  string s = 5;                    -> no coincide con el tipo \"string\"") (newline)
+    (display "  list<int> l = [1, \"a\"];          -> no coincide con el tipo \"list<int>\"") (newline)
+    (display "  vector<int> v = #[1, \"a\"];       -> no coincide con el tipo \"vector<int>\"") (newline)
+    (display "  int a = 1;  a -> \"hola\"         -> no coincide con el tipo \"int\" (asignacion)") (newline)
+    (display "  const int c = 7;  c -> 8         -> No se puede modificar una constante") (newline)
+    (display "  proc f = lambda (int x) {...}; f(\"a\")  -> no coincide con el tipo \"int\" (parametro)") (newline)
+    (display "  set-vector(v, 0, \"a\") sobre vector<int>  -> El valor \"a\" no coincide con el tipo del vector") (newline)
+    (display "  append-vector(v, \"a\") sobre vector<int>  -> El valor \"a\" no coincide con el tipo del vector") (newline)
+    )
+  )

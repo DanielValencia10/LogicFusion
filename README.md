@@ -54,14 +54,16 @@ También se pueden evaluar textos de LogicFusion directamente:
 ## Funcionalidades implementadas
 
 - Declaración de variables y constantes.
-- Tipos `int`, `float`, `string`, `bool` y `void`.
+- Tipos `int`, `float`, `string`, `bool`, `void`, `list<T>`, `vector<T>`, `dict<T, U>` y `sat`,
+  con validación de tipos (ver la sección *Sistema de tipos*).
 - Operadores aritméticos, comparadores y asignación con `->`.
 - Bloques `BLOCK` y variables temporales con `LOCALS`.
 - Funciones lambda, procedimientos nombrados, clausuras y recursión.
 - Paso de parámetros por valor.
 - Impresión con `print`.
 - Control de flujo con `if`, `else`, `switch`, `while` y `for`.
-- Listas inmutables y vectores mutables.
+- Listas inmutables, vectores mutables y diccionarios.
+- Cadenas (`longitud`, `concatenar`) e instancias SAT (`FNC`) con la primitiva `solve`.
 - Ambiente basado en referencias y celdas.
 
 ## Ajustes de sintaxis respecto al enunciado
@@ -75,12 +77,9 @@ El enunciado permite "leves ajustes" a la sintaxis y pide que cada grupo propong
 | Lista vacía | `empty` | `list<int> nums = empty;` |
 | Lista | corchetes `[ ]` | `list<int> nums = [1, 2, 3];` |
 | Vector | `#[ ]` | `vector<int> v = #[1, 2, 3];` |
-| Diccionario | llaves `{ }` con `clave : valor` | `{"Juan": 25, "Ana": 30}`* |
+| Diccionario | llaves `{ }` con `clave : valor` | `{"Juan": 25, "Ana": 30}` |
 
 En el enunciado las listas aparecen entre paréntesis, por ejemplo `(1, 2, 3)`. Los paréntesis ya se usan para agrupar expresiones, como en `(2 + 3) * 4`, y con ellos no se podría distinguir `(5)` de una lista de un solo elemento. Por eso las listas se escriben con corchetes, y los vectores llevan el prefijo `#` para no confundirse con ellas.
-
-\* La sintaxis de los diccionarios está representada en la gramática, pero su
-evaluación todavía no está implementada.
 
 ### Nombres de las primitivas
 
@@ -95,7 +94,7 @@ Los nombres de las primitivas llevan guion, como en el enunciado: `ref-list`, `m
 | Primitiva | Descripción |
 |---|---|
 | `vector?(valor)` | Indica si el valor es un vector |
-| `make-vector(n)` | Crea un vector de tamaño `n` con ceros |
+| `make-vector(n)` | Crea un vector de tamaño `n`; al declararlo se rellena con el valor por defecto del tipo (`0`, `0.0`, `""`, `False`, ...) |
 | `ref-vector(v, i)` | Obtiene el elemento en la posición `i` |
 | `set-vector(v, i, valor)` | Cambia el elemento en la posición `i` |
 | `append-vector(v, valor)` | Agrega un elemento al final |
@@ -103,7 +102,37 @@ Los nombres de las primitivas llevan guion, como en el enunciado: `ref-list`, `m
 | `insert-val-vector(v, i, valor)` | Inserta un elemento en la posición `i` |
 
 Los índices comienzan en `0`. Las operaciones sobre vectores modifican el vector
-original y varias variables pueden compartir el mismo vector.
+original y varias variables pueden compartir el mismo vector. Un `vector<T>` guarda
+el tipo `T` de sus elementos y `set-vector`, `append-vector` e `insert-val-vector`
+validan que cada valor nuevo lo respete.
+
+## Sistema de tipos
+
+Las declaraciones llevan un tipo (`int a = 10;`, `const float pi = 3.14;`) y el
+intérprete lo valida en tres momentos:
+
+1. **Al crear** una variable o constante.
+2. **Al asignar** con `->` (el tipo declarado no cambia; las constantes no se pueden asignar).
+3. **Al invocar** un procedimiento, para cada parámetro según su tipo declarado.
+
+| Tipo | Valores que acepta |
+|---|---|
+| `int` | Enteros (`3` sí, `3.0` y `3.5` no) |
+| `float` | Cualquier número, incluidos los enteros (`float x = 20;` es válido) |
+| `string` | Cadenas entre comillas dobles |
+| `bool` | `True` o `False` |
+| `void` | Cualquier valor; la variable puede cambiar de tipo libremente |
+| `list<T>` | Listas cuyos elementos son todos de tipo `T` |
+| `vector<T>` | Vectores cuyos elementos son todos de tipo `T` |
+| `dict<T, U>` | Diccionarios con claves de tipo `T` y valores de tipo `U` |
+| `sat` | Instancias SAT (`FNC n (...)`) |
+
+Si un valor no coincide, el programa termina con un error del estilo
+`El valor "hola" no coincide con el tipo "int"`.
+
+El vector guarda el tipo de sus elementos al declararse: `vector<string> s = make-vector(3);`
+llena las posiciones con `""`, mientras que los valores de un literal como `#[0, 0]`
+sí se validan contra el tipo y fallarían para `vector<string>`.
 
 ## Ejemplo básico
 
@@ -123,36 +152,34 @@ PROGRAM {
 
 ## Pruebas incorporadas
 
-El archivo incluye dos suites de ejemplos que verifican el resultado esperado:
+El archivo incluye cinco suites de ejemplos que verifican el resultado esperado:
 
 - `(ejemplos-procedimientos-control)`: procedimientos, lambda, clausuras,
   recursión, impresión y estructuras de control.
 - `(ejemplos-colecciones)`: listas, vectores y casos de error.
+- `(ejemplos-tipos)`: declaración de cada tipo, asignación, parámetros y vectores con tipo.
+- `(ejemplos-cadenas-y-diccionarios)`: cadenas y diccionarios.
+- `(ejemplos-sat)`: instancias SAT y `solve`.
 
 Cada prueba exitosa imprime `[OK]` y una prueba fallida informa el resultado
 esperado y el obtenido.
 
-## Estado actual y trabajos pendientes
+## Limitaciones conocidas
 
-- Los diccionarios están declarados en la gramática, pero su evaluación todavía
-  no está implementada.
-- Los tipos se almacenan en las celdas del ambiente, pero falta aplicar validación
-  completa de tipos en todas las operaciones.
-- `make-vector`, `append-vector` e `insert-val-vector` requieren validación contra
-  el tipo declarado del vector.
+- La división entre enteros devuelve una fracción exacta (`10 / 4` da `5/2`), no un decimal.
+- Las primitivas del lenguaje (`head`, `keys`, `values`, `solve`, ...) se reconocen antes
+  que los procedimientos del usuario, así que un procedimiento con uno de esos nombres
+  no podría invocarse.
 
 ## Estructura del proyecto
 
 ```text
 LogicFusion/
-
-├──.gitignore
-├── LP-ProyectoFinal.rkt
+├── .gitignore
 ├── LP-ProyectoFinal.rkt
 └── README.md
-
 ```
 
 ## Enlace al repositorio
 
-[https://github.com/DanielValencia10/Proyecto-Final.git](https://github.com/DanielValencia10/Proyecto-Final.git)
+[https://github.com/DanielValencia10/LogicFusion.git](https://github.com/DanielValencia10/LogicFusion.git)
