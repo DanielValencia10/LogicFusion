@@ -130,6 +130,7 @@
     (primitiva-binaria ("-") primitiva-resta)
     (primitiva-binaria ("*") primitiva-multi)
     (primitiva-binaria ("/") primitiva-div)
+    (primitiva-binaria ("mod") primitiva-modulo)
     (primitiva-binaria ("==") primitiva-comparador-igual)
     (primitiva-binaria ("!=") primitiva-diferente)
     (primitiva-binaria (">") primitiva-mayor)
@@ -265,7 +266,16 @@
       (primitiva-suma () (+ (car args) (cadr args)))
       (primitiva-resta () (- (car args) (cadr args)))
       (primitiva-multi () (* (car args) (cadr args)))
-      (primitiva-div () (if (= (cadr args) 0) (eopl:error 'aplicar-primitiva-binaria "division by zero") (/ (car args) (cadr args))))
+      (primitiva-div ()
+        (cond
+          ((= (cadr args) 0) (eopl:error 'aplicar-primitiva-binaria "division por cero"))
+          ((and (exact? (car args)) (exact? (cadr args))) (quotient (car args) (cadr args)))
+          (else (/ (car args) (cadr args)))))
+      (primitiva-modulo ()
+        (cond
+          ((= (cadr args) 0) (eopl:error 'aplicar-primitiva-binaria "modulo por cero"))
+          ((and (exact? (car args)) (exact? (cadr args))) (modulo (car args) (cadr args)))
+          (else (- (car args) (* (cadr args) (floor (/ (car args) (cadr args))))))))
       (primitiva-comparador-igual () (boolean-out (equal? (car args) (cadr args))))
       (primitiva-diferente () (boolean-out (not (equal? (car args) (cadr args)))))
       (primitiva-mayor () (boolean-out (> (car args) (cadr args))))
@@ -1913,3 +1923,10 @@
     (display "  append-vector(v, \"a\") sobre vector<int>  -> El valor \"a\" no coincide con el tipo del vector") (newline)
     )
   )
+
+;; Intérprete interactivo: muestra "--> ", lee un programa completo,
+;; lo evalúa y muestra el resultado.
+(define interpretador
+  (sllgen:make-rep-loop "--> "
+    (lambda (pgm) (evaluar-programa pgm))
+    (sllgen:make-stream-parser lexica gramatica)))
