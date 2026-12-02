@@ -183,3 +183,10 @@ LogicFusion/
 ## Enlace al repositorio
 
 [https://github.com/DanielValencia10/LogicFusion.git](https://github.com/DanielValencia10/LogicFusion.git)
+
+## Declaración de uso de inteligencia artificial
+
+- Aclarar conceptos.
+- Corregir errores de sintaxis de Racket y de la gramática.
+- Crear casos de prueba.
+- Redactar y mejorar los comentarios del código y el README.

@@ -1,5 +1,6 @@
 #lang eopl
 
+
 ;Especificación Léxica
 
 (define lexica
@@ -1583,7 +1584,7 @@
       33.6)
 
     (newline)
-    (display "Casos que producen ERROR (escribalos dentro de un programa para probarlos):") (newline)
+    (display "Casos que producen ERROR:") (newline)
     (display "  square(1, 2)                  -> numero de argumentos incorrecto") (newline)
     (display "  a(1)   (con int a = 3)        -> a no es un procedimiento") (newline)
     (display "  if ( \"x\" ) { 1; } else { 2; }  -> la condicion debe ser numerica o booleana") (newline)
@@ -1679,7 +1680,7 @@
       99)
 
     (newline)
-    (display "Casos que producen ERROR (escribalos dentro de un programa para probarlos):") (newline)
+    (display "Casos que producen ERROR:") (newline)
     (display "  head(empty)                   -> head: La lista esta vacia") (newline)
     (display "  tail(empty)                   -> tail: La lista esta vacia") (newline)
     (display "  ref-list([1, 2], 5)           -> ref-list: Indice fuera de rango") (newline)
@@ -1789,7 +1790,7 @@
       "Sara Gomez")
 
     (newline)
-    (display "Casos que producen ERROR (ejecutelos manualmente para verificar):") (newline)
+    (display "Casos que producen ERROR:") (newline)
     (display "  (probar (armar-programa-ejemplo \"\" \"longitud(123)\"))") (newline)
     (display "  (probar (armar-programa-ejemplo \"\" \"concatenar(\\\"hola\\\", 5)\"))") (newline)
     (display "  (probar (armar-programa-ejemplo \"dict<string, int> d = {\\\"a\\\": 1};\" \"ref-dict(d, \\\"z\\\")\"))") (newline)
@@ -1826,7 +1827,7 @@
       '(satisfactible (False True)))
 
     (newline)
-    (display "Casos que producen ERROR (ejecutelos manualmente para verificar):") (newline)
+    (display "Casos que producen ERROR:") (newline)
     (display "  (probar (armar-programa-ejemplo \"\" \"FNC 0 ((1))\"))") (newline)
     (display "  (probar (armar-programa-ejemplo \"\" \"FNC 2 ((3 or 1))\"))") (newline)
     (display "  (probar (armar-programa-ejemplo \"\" \"FNC 2 ((0 or 1))\"))") (newline)
@@ -1910,7 +1911,7 @@
       30)
 
     (newline)
-    (display "Casos que producen ERROR (escribalos dentro de un programa para probarlos):") (newline)
+    (display "Casos que producen ERROR:") (newline)
     (display "  int a = \"hola\";                  -> El valor \"hola\" no coincide con el tipo \"int\"") (newline)
     (display "  int a = 3.0;                     -> no coincide con el tipo \"int\" (3.0 es decimal)") (newline)
     (display "  string s = 5;                    -> no coincide con el tipo \"string\"") (newline)
