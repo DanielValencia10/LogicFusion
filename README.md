@@ -30,6 +30,13 @@ control y colecciones.
 (ejemplos-colecciones)
 ```
 
+### Con el intérprete interactivo
+
+1. Abrir `LP-ProyectoFinal.rkt` y presionar **Run**.
+2. Escribir `(interpretador)` en el área interactiva.
+3. Cuando aparezca el prompt `-->`, pegar un programa completo de LogicFusion
+   (desde `GLOBALS` hasta la última `}`). El intérprete lo ejecuta y muestra el resultado.
+
 ### Desde PowerShell
 
 Desde la carpeta del proyecto:
@@ -56,7 +63,8 @@ También se pueden evaluar textos de LogicFusion directamente:
 - Declaración de variables y constantes.
 - Tipos `int`, `float`, `string`, `bool`, `void`, `list<T>`, `vector<T>`, `dict<T, U>` y `sat`,
   con validación de tipos (ver la sección *Sistema de tipos*).
-- Operadores aritméticos, comparadores y asignación con `->`.
+- Operadores aritméticos (`+`, `-`, `*`, `/` y `mod`), comparadores y asignación con `->`.
+- El módulo se escribe `mod` porque `%` es el comentario del lenguaje.
 - Bloques `BLOCK` y variables temporales con `LOCALS`.
 - Funciones lambda, procedimientos nombrados, clausuras y recursión.
 - Paso de parámetros por valor.
@@ -166,7 +174,10 @@ esperado y el obtenido.
 
 ## Limitaciones conocidas
 
-- La división entre enteros devuelve una fracción exacta (`10 / 4` da `5/2`), no un decimal.
+- La división entre enteros devuelve el cociente entero (`17 / 5` da `3`); si algún operando
+  es flotante devuelve un decimal (`7.5 / 2.0` da `3.75`).
+- `and`, `or` y `not` no son primitivas del lenguaje (el enunciado solo define las aritméticas
+  y las relacionales); se simulan con procedimientos e `if`.
 - Las primitivas del lenguaje (`head`, `keys`, `values`, `solve`, ...) se reconocen antes
   que los procedimientos del usuario, así que un procedimiento con uno de esos nombres
   no podría invocarse.
